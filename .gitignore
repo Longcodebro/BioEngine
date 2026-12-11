@@ -1,0 +1,44 @@
+# Local Android SDK & environment secrets
+local.properties
+.env
+.env.*
+
+# SQLite databases & local data dumps
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.sqlite-journal
+*.sqlite-shm
+*.sqlite-wal
+
+# Build outputs & Android binaries
+build/
+**/build/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# Signing keys
+*.keystore
+*.jks
+
+# Gradle & IDE files
+.gradle/
+.idea/
+*.iml
+*.ipr
+*.iws
+.kotlin/
+
+# Logs & temporary files
+*.log
+logs/
+.DS_Store
+captures/
+.cxx/
+.navigation/

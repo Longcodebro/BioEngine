@@ -9,7 +9,7 @@
 [![Platform](https://img.shields.io/badge/Android-8.0%2B%20(API%2026–35)-0F766E?style=flat-square&logo=android&logoColor=white)](https://github.com/Longcodebro/BioEngine/releases/latest)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21%20%7C%20Jetpack%20Compose-4351B8?style=flat-square&logo=kotlin&logoColor=white)](core/)
 [![Storage](https://img.shields.io/badge/Storage-Pure%20SQLite%20(WAL)-147A5E?style=flat-square&logo=sqlite&logoColor=white)](core/src/main/kotlin/com/bioengine/core/db/SchemaV1.kt)
-[![Tests](https://img.shields.io/badge/Tests-54%2F54%20Passing-D97724?style=flat-square)](docs/PLAN.md)
+[![Tests](https://img.shields.io/badge/Tests-60%2F60%20Passing-D97724?style=flat-square)](docs/PLAN.md)
 [![Release](https://img.shields.io/github/v/release/Longcodebro/BioEngine?style=flat-square&color=0F766E)](https://github.com/Longcodebro/BioEngine/releases/latest)
 
 [Tải APK mới nhất](https://github.com/Longcodebro/BioEngine/releases/latest) · [Giao diện](#-giao-diện-ứng-dụng) · [Hướng dẫn sử dụng](#-hướng-dẫn-sử-dụng) · [Nền tảng khoa học](#-tính-năng--nền-tảng-khoa-học) · [Kiến trúc & Build](#-kiến-trúc--build-từ-mã-nguồn)
@@ -86,22 +86,23 @@ Thiết kế đồng bộ trên **Stitch** theo bảng màu ngữ nghĩa dịu m
 ## Cài đặt Nhanh & Dùng thử Dữ liệu Demo 14 ngày
 
 ### Bước 1: Tải file từ trang Release
-Vào mục **[GitHub Releases (v1.0.0)](https://github.com/Longcodebro/BioEngine/releases/latest)** và tải về điện thoại Android (Android 8.0 trở lên):
-1. **`BioEngine-v1.0.0.apk`** — File cài đặt ứng dụng (đã ký APK Signature Scheme v2).
+Vào mục **[GitHub Releases (v1.1.0)](https://github.com/Longcodebro/BioEngine/releases/latest)** và tải về điện thoại Android (Android 8.0 trở lên):
+1. **`BioEngine-v1.1.0.apk`** — File cài đặt ứng dụng tối ưu R8 (**1.4 MB**, đã ký APK Signature Scheme v2, cài đè trực tiếp lên `v1.0.0` không mất dữ liệu).
 2. **`bioengine_demo_data.json`** *(tùy chọn)* — Bộ dữ liệu demo 14 ngày tính từ lõi toán học thật (có sẵn `demoShiftToToday: true`, tự khớp đúng ngày hiện tại của điện thoại).
 
 ### Bước 2: Cài đặt trên điện thoại Android
-- **Cài trực tiếp trên máy:** Mở file `BioEngine-v1.0.0.apk` vừa tải → cho phép *"Cài đặt ứng dụng từ nguồn không xác định"* nếu được hỏi → bấm **Cài đặt**.
+- **Cài trực tiếp trên máy:** Mở file `BioEngine-v1.1.0.apk` vừa tải → cho phép *"Cài đặt ứng dụng từ nguồn không xác định"* nếu được hỏi → bấm **Cài đặt**.
 - **Hoặc cài qua cáp USB (ADB):**
   ```bash
-  adb install -r BioEngine-v1.0.0.apk
+  adb install -r BioEngine-v1.1.0.apk
   ```
 
 ### Bước 3: Nạp dữ liệu demo 14 ngày (tùy chọn — 3 chạm)
 Nếu muốn xem ngay đầy đủ biểu đồ 14 ngày, đường cong caffeine, lịch ngủ bù 7 đêm và gợi ý ngủ trưa 20 phút:
 1. Lưu file `bioengine_demo_data.json` vào thư mục **Download** trên điện thoại.
-2. Mở **BioEngine** → tab **Cài đặt** → mục **Sao lưu cục bộ (JSON)** → bấm **Chọn file JSON để nạp dữ liệu**.
+2. Mở **BioEngine** → tab **Cài đặt** → mục **Dữ liệu cục bộ (JSON)** → bấm **Chọn file JSON để nạp dữ liệu**.
 3. Chọn `bioengine_demo_data.json` → quay lại **Tổng quan**, **Tập trung**, và **Xu hướng** để trải nghiệm ngay.
+4. Khi muốn xóa dữ liệu demo để bắt đầu dùng thật từ Ngày 0, vào **Cài đặt → Xóa toàn bộ dữ liệu (về Ngày 0)**.
 
 ---
 
@@ -111,12 +112,12 @@ Nếu muốn xem ngay đầy đủ biểu đồ 14 ngày, đường cong caffein
 
 | Thời điểm | Màn hình | Thao tác nhanh |
 | :--- | :--- | :--- |
-| **Buổi sáng** (~10 giây) | **Nhật ký → Giấc ngủ** | Chỉnh nhanh giờ **Đi ngủ** / **Thức dậy** (`-30p/-5p/+5p/+30p`) → chọn 1 chạm **Vào giấc** (`10p / 25p / 45p`) → chọn **Tỉnh táo lúc dậy** (`1–9`) → gạt **Ngày nghỉ không báo thức** nếu cuối tuần → **Lưu Check-in**. |
-| **Đầu ngày** (xem nhanh) | **Tổng quan** | Kiểm tra điểm **Sẵn sàng (DRS)**, khung **Lịch hôm nay**, đường cong **Tỉnh táo 24h** (giờ Đỉnh), giờ **Ngủ bù tối nay** và thẻ **Ngủ trưa** (nếu hiện). |
-| **Khi làm việc sâu** | **Tập trung** | Chọn chế độ **Phân tích** (sáng) hoặc **Sáng tạo** (chiều) → bấm **Bắt đầu** theo độ dài khối gợi ý (`35–90p`). Nhắc nhở JITAI tự tạm ngưng. Xong bấm **Hoàn tất phiên** (hoặc ghi nhanh phiên đã xong). |
+| **Buổi sáng** (~10 giây) | **Nhật ký → Giấc ngủ** | Chọn **Hôm nay** (hoặc **Hôm qua** nếu quên ghi hôm trước) → chạm trực tiếp vào số giờ để mở **TimePicker** hoặc dùng nút `-30p/-5p/+5p/+30p` → chọn **Vào giấc** (`10p / 25p / 45p`) → chọn **Tỉnh táo lúc dậy** (`1–9`) → gạt **Ngày nghỉ không báo thức** hoặc **Thức > 20h liên tục** (nếu thức trắng) → **Lưu Check-in**. |
+| **Đầu ngày** (xem nhanh) | **Tổng quan** | Kiểm tra điểm **Sẵn sàng (DRS)**, khung **Lịch hôm nay**, đường cong **Tỉnh táo 24h** (giờ Đỉnh & chú thích caffeine), giờ **Ngủ bù tối nay** và thẻ **Ngủ trưa** (nếu hiện). |
+| **Khi làm việc sâu** | **Tập trung** | Chọn chế độ **Phân tích** (sáng) hoặc **Sáng tạo** (chiều) → bấm **Bắt đầu** theo độ dài khối gợi ý (`35–90p`). Đồng hồ chạy chuẩn theo giờ hệ thống (tự khôi phục dù khóa màn hình hay thoát app), nhắc nhở JITAI tự tạm ngưng. Xong bấm **Hoàn tất phiên** hoặc **Hủy**. |
 | **Khi tập luyện / uống cà phê** | **Nhật ký → Hoạt động** | **Vận động:** Chọn thời lượng, giờ kết thúc, độ mệt **RPE 1–10** (nên giữ ≤ **Trần RPE**).<br>**Caffeine:** Chọn 1 chạm `Trà 60mg` / `Cà phê 100mg` / `Double 200mg` + giờ uống. |
-| **Buổi tối** (trước khi ngủ) | **Nhật ký → Hoạt động → Ánh sáng & Buổi tối** | Chọn mức sáng phòng (`Tối 5lx` / `Ấm 30lx` / `Sáng 150lx`) hoặc bấm **Đo cảm biến**, kéo thanh độ sáng màn hình, bật/tắt **Lọc ánh sáng xanh** và **Giải trí sau giờ ngủ** → **Lưu buổi tối**. |
-| **Tối Chủ nhật** (1 lần/tuần) | **Cài đặt → Hiệu chuẩn tuần** | Bấm **Chạy** để tính lại kiểu thời sinh học ($\text{MSF}_{\text{sc}}$) và pha nhịp sinh học $p$ theo 14 ngày gần nhất. |
+| **Buổi tối** (trước khi ngủ) | **Nhật ký → Hoạt động → Ánh sáng & Buổi tối** | Chọn mức sáng phòng (`Tối 5lx` / `Ấm 30lx` / `Sáng 150lx`) hoặc bấm **Đo cảm biến** (hiển thị ngay `Hiện tại: XX lx`), kéo thanh độ sáng màn hình, bật/tắt **Lọc ánh sáng xanh** và **Giải trí sau giờ ngủ** → **Lưu buổi tối**. Khuyên bật **Giao diện → Tối** (*Warm Night Dark Mode*) trong **Cài đặt**. |
+| **Tối Chủ nhật** (1 lần/tuần) | **Cài đặt → Hiệu chuẩn tuần** | Tự động chạy nền vào tối Chủ nhật (`≥ 20:00`) hoặc bấm **Chạy** thủ công để cập nhật kiểu thời sinh học ($\text{MSF}_{\text{sc}}$) và pha nhịp sinh học $p$ theo 14 ngày gần nhất. |
 
 ### 2. Ý nghĩa các Chỉ số & Biểu đồ chính
 - **Nhãn `Đang học` → `Ổn định`:** Trong **14 ngày đầu**, app dùng mốc nền `8.0h` và hiệu chuẩn dần nhu cầu ngủ thật ($S_{\text{base}}$) bằng thuật toán Bayes vào những ngày nghỉ hoặc những sáng bạn dậy tỉnh táo ($\text{KSS} \le 3$). Đủ 14 ngày log, nhãn chuyển sang **`Ổn định`**.
@@ -162,22 +163,22 @@ Vào **Cài đặt → Sao lưu cục bộ (JSON)**:
 ## Kiến trúc & Build từ Mã nguồn
 
 Dự án chia chặt thành **2 Gradle Module** (xem chi tiết luật kiến trúc tại [AGENTS.md](AGENTS.md)):
-- **`:core`** (Pure Kotlin/JVM — **0 `import android.*`**): Toàn bộ công thức toán `F01–F10`, interface `SqlDatabase`, Schema SQLite v1 (10 bảng), `BioEngineCoordinator`, và 49 Unit Test JUnit 5 chạy trên SQLite in-memory thật (`org.xerial:sqlite-jdbc`).
-- **`:app`** (Android Native — Kotlin + Jetpack Compose Material 3 + Navigation Compose): `AndroidSqlDatabase` (`SQLiteOpenHelper` bật `WAL` + `PRAGMA foreign_keys = ON`), Manual DI qua `AppContainer` (không Room/Hilt/Dagger/KSP), các Adapter hệ thống có fallback nhập tay, và 5 Compose UI State Tests trên Robolectric API 34.
+- **`:core`** (Pure Kotlin/JVM — **0 `import android.*`**): Toàn bộ công thức toán `F01–F10`, interface `SqlDatabase`, Schema SQLite v1 (10 bảng), `BioEngineCoordinator`, và **51 Unit Test** JUnit 5 chạy trên SQLite in-memory thật (`org.xerial:sqlite-jdbc`).
+- **`:app`** (Android Native — Kotlin + Jetpack Compose Material 3 + Navigation Compose): `AndroidSqlDatabase` (`SQLiteOpenHelper` bật `WAL` + `PRAGMA foreign_keys = ON`), Manual DI qua `AppContainer` (không Room/Hilt/Dagger/KSP), các Adapter hệ thống có fallback nhập tay (`JobScheduler`, `BOOT_COMPLETED`, cảm biến ánh sáng bất đồng bộ), Warm Night Dark Mode, R8 minification (`1.4 MB`), và **9 Compose UI / Adapter Tests** trên Robolectric API 34.
 
 ### Yêu cầu môi trường & Lệnh kiểm chứng
 - **JDK:** OpenJDK 21 (xuất bytecode Java 17)
 - **Android SDK:** `compileSdk = 35`, `minSdk = 26`, `targetSdk = 35` (khai báo `sdk.dir` trong `local.properties`)
 
 ```bash
-# 1. Chạy toàn bộ 49 Unit Tests lõi JVM (bao gồm 6/6 UT gốc + SQLite in-memory)
+# 1. Chạy toàn bộ 51 Unit Tests lõi JVM (bao gồm 6/6 UT gốc + SQLite in-memory)
 ./gradlew :core:test
 
-# 2. Chạy toàn bộ kiểm thử (Core + Robolectric Compose UI Tests) và build APK debug
-./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug
+# 2. Chạy toàn bộ 60 kiểm thử (Core + Robolectric Compose UI Tests) và build APK debug + R8 release
+./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
 
-# 3. Cài đặt lên thiết bị thật hoặc máy ảo Android
-./gradlew :app:installDebug
+# 3. Cài đặt bản R8 tối ưu lên thiết bị thật hoặc máy ảo Android
+adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
 ---

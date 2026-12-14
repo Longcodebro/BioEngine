@@ -257,9 +257,29 @@ data class MorningPrefill(
 )
 
 @Serializable
+enum class ThemeMode {
+    SYSTEM,
+    LIGHT,
+    DARK
+}
+
+@Serializable
+data class ActiveDeepWorkTimerRecord(
+    val dwType: DeepWorkType,
+    val targetMinutes: Int,
+    val startEpochMs: Long,
+    val startMinuteOfDay: Int,
+    val unlockCnt: Int = 0,
+    val switchCnt: Int = 0,
+    val distMin: Double = 0.0,
+    val interruptionDurationsMin: List<Double> = emptyList()
+)
+
+@Serializable
 data class AppSettings(
     val fixedNotificationsEnabled: Boolean = true,
     val jitaiNotificationsEnabled: Boolean = true,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val leisurePackages: List<String> = DEFAULT_LEISURE_PACKAGES
 ) {
     companion object {

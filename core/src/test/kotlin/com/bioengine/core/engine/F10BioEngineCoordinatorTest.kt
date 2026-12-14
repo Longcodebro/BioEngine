@@ -264,4 +264,69 @@ class F10BioEngineCoordinatorTest {
             assertEquals("2025-05-20", c2.repository.getUserState().lastLogDate)
         }
     }
+
+    @Test
+    fun `TC-F10-07 clearing lastLeisureMin resets BPI_d and weekly recalibration preserves notifFatigueX`() {
+        JvmSqliteDatabase().use { db ->
+            val clock = FixedClock(0L).apply { setDateTime("2026-12-11", 8, 0) }
+            val c = createCoordinator(db, clock)
+            c.submitSleepCheckIn(SleepCheckInInput("2026-12-11", 23 * 60 + 30, 7 * 60 + 30, 10, 3, true))
+
+            val lateOut = c.recordEveningHygiene(
+                dateIso = "2026-12-11",
+                ambientLux = 25.0,
+                scrBrightness = 0.4,
+                nightFilter = true,
+                screenOn = true,
+                lastLeisureMin = 0 * 60 + 45,
+                reopenCnt = 2
+            )
+            val clearedOut = c.recordEveningHygiene(
+                dateIso = "2026-12-11",
+                ambientLux = 25.0,
+                scrBrightness = 0.4,
+                nightFilter = true,
+                screenOn = true,
+                lastLeisureMin = null,
+                reopenCnt = 0
+            )
+            assertEquals(null, c.repository.getDailyLog("2026-12-11")?.lastLeisureMin)
+            assertEquals(0, c.repository.getDailyLog("2026-12-11")?.reopenCnt)
+            assertTrue(clearedOut.pillarScores.dHyg > lateOut.pillarScores.dHyg)
+
+            // Trigger JITAI to raise notifFatigueX = 1.0, then run weekly recalibration -> fatigue must remain 1.0
+            c.evaluateRealtimeJitai(isInDeepWorkSession = false, continuousLeisureMin = 0, continuousScreenOnMin = 65)
+            assertEquals(1.0, c.repository.getUserState().notifFatigueX, 1e-6)
+            c.runWeeklyRecalibration("2026-12-11")
+            assertEquals(1.0, c.repository.getUserState().notifFatigueX, 1e-6)
+        }
+    }
+
+    @Test
+    fun `TC-F10-08 backfilling yesterday replays forward cleanly and resetAllData restores Day 0`() {
+        JvmSqliteDatabase().use { db ->
+            val clock = FixedClock(0L).apply { setDateTime("2026-12-11", 8, 0) }
+            val c = createCoordinator(db, clock)
+
+            // User logs Today first (7.5h sleep), then remembers to backfill Yesterday (5.0h short sleep!)
+            val todayInitial = c.submitSleepCheckIn(
+                SleepCheckInInput("2026-12-11", 23 * 60 + 45, 7 * 60 + 30, 15, 3, false)
+            )
+            c.submitSleepCheckIn(
+                SleepCheckInInput("2026-12-10", 1 * 60 + 30, 6 * 60 + 45, 15, 6, false)
+            )
+
+            // UserState.lastLogDate must STILL be Today (2026-12-11) and Today's debt must reflect yesterday's 5h sleep
+            assertEquals("2026-12-11", c.repository.getUserState().lastLogDate)
+            val todayReplayed = c.repository.getDailyOutput("2026-12-11")!!
+            assertTrue(todayReplayed.debtEff > todayInitial.debtEff)
+
+            // Reset all data -> clean Day 0
+            c.resetAllData()
+            assertEquals(0, c.repository.countLoggedDays())
+            assertEquals(0.0, c.repository.getUserState().debtEff, 1e-9)
+            assertEquals(0, c.repository.getUserState().nCal)
+            assertEquals(8.0, c.repository.getUserState().sBaseMu, 1e-9)
+        }
+    }
 }

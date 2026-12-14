@@ -125,8 +125,6 @@ class BioEngineCoordinator(
 
         val (output, baseAnchors) = repository.inTransaction {
             val existingLog = repository.getDailyLog(input.dateIso)
-            val stateBefore = repository.getStateSnapshotBefore(input.dateIso) ?: repository.getUserState()
-
             val record = DailyLogRecord(
                 dateIso = input.dateIso,
                 tBedRawMin = safeBed,
@@ -149,13 +147,35 @@ class BioEngineCoordinator(
             )
 
             repository.upsertDailyLog(record)
-            repository.saveStateSnapshotBefore(input.dateIso, stateBefore)
-
-            recomputeDayInTransaction(record, stateBefore, nowMs)
+            replayFromDateInTransaction(input.dateIso, nowMs)
         }
 
         scheduleFixedSlotsIfEnabled(output, baseAnchors.first, baseAnchors.second)
         return output
+    }
+
+    /** Deletes an exercise log and cleanly recalculates the day without losing evening/other fields. */
+    fun deleteExercise(id: Long, dateIso: String = clock.todayIso()): DailyOutput? {
+        val nowMs = clock.nowEpochMillis()
+        val result = repository.inTransaction {
+            repository.deleteExerciseLog(id)
+            if (repository.getDailyLog(dateIso) == null) return@inTransaction null
+            replayFromDateInTransaction(dateIso, nowMs)
+        }
+        result?.let { (out, anchors) -> scheduleFixedSlotsIfEnabled(out, anchors.first, anchors.second) }
+        return result?.first
+    }
+
+    /** Deletes a caffeine log and cleanly recalculates the day. */
+    fun deleteCaffeine(id: Long, dateIso: String = clock.todayIso()): DailyOutput? {
+        val nowMs = clock.nowEpochMillis()
+        val result = repository.inTransaction {
+            repository.deleteCaffeineLog(id)
+            if (repository.getDailyLog(dateIso) == null) return@inTransaction null
+            replayFromDateInTransaction(dateIso, nowMs)
+        }
+        result?.let { (out, anchors) -> scheduleFixedSlotsIfEnabled(out, anchors.first, anchors.second) }
+        return result?.first
     }
 
     /** Logs an exercise session and immediately recalculates the day's output. */
@@ -289,8 +309,8 @@ class BioEngineCoordinator(
                 scrBrightness = NumericSafety.safeClip(scrBrightness, 0.0, 1.0, 0.0),
                 nightFilter = nightFilter,
                 screenOnEvening = screenOn,
-                lastLeisureMin = lastLeisureMin ?: existing.lastLeisureMin,
-                reopenCnt = reopenCnt.coerceAtLeast(0),
+                lastLeisureMin = lastLeisureMin,
+                reopenCnt = if (lastLeisureMin == null) 0 else reopenCnt.coerceAtLeast(0),
                 updatedAtMs = nowMs
             )
             repository.upsertDailyLog(updatedLog)
@@ -300,16 +320,54 @@ class BioEngineCoordinator(
         return output
     }
 
-    /** Increments daily sleep-score view counter (for DATA_DETOX anti-orthosomnia detection). */
+    /**
+     * Lightweight increment of daily sleep-score view counter (for DATA_DETOX).
+     * Re-evaluates safety flags in place without full UMP/TPM recomputation on every tab switch.
+     */
     fun recordScoreScreenView(dateIso: String = clock.todayIso()): DailyOutput? {
         val nowMs = clock.nowEpochMillis()
         return repository.inTransaction {
             val existing = repository.getDailyLog(dateIso) ?: return@inTransaction null
-            val stateBefore = repository.getStateSnapshotBefore(dateIso) ?: repository.getUserState()
             val updated = existing.copy(scoreViewCount = existing.scoreViewCount + 1, updatedAtMs = nowMs)
             repository.upsertDailyLog(updated)
-            recomputeDayInTransaction(updated, stateBefore, nowMs).first
+            val currentOut = repository.getDailyOutput(dateIso)
+            if (currentOut != null) {
+                val recent21 = repository.getRecentDailyLogs(dateIso, 21)
+                val newFlags = SafetyGuardrailEngine.evaluate(
+                    todayIso = dateIso,
+                    recentLogs = recent21,
+                    bifurcationActive = com.bioengine.core.model.SafetyFlag.BIFURCATION in currentOut.safetyFlags
+                )
+                val patched = currentOut.copy(safetyFlags = newFlags)
+                repository.upsertDailyOutput(patched)
+                patched
+            } else {
+                val stateBefore = repository.getStateSnapshotBefore(dateIso) ?: repository.getUserState()
+                recomputeDayInTransaction(updated, stateBefore, nowMs).first
+            }
         }
+    }
+
+    /** Resets 100% of local user data back to clean Day 0 state while preserving device ThemeMode. */
+    fun resetAllData() {
+        repository.inTransaction {
+            val currentTheme = repository.getSettings().themeMode
+            repository.clearAllUserData()
+            repository.saveUserState(UserState())
+            repository.saveSettings(AppSettings(themeMode = currentTheme))
+        }
+        notificationScheduler.cancelAllFixedSlots()
+    }
+
+    /** Reschedules the 3 Fixed Notification Slots from the latest saved output (used on BOOT_COMPLETED). */
+    fun rescheduleFixedSlotsForLatestDay() {
+        val settings = repository.getSettings()
+        if (!settings.fixedNotificationsEnabled) return
+        val state = repository.getUserState()
+        val latestOut = repository.getRecentDailyOutputs(1).lastOrNull() ?: return
+        val sBase = SleepPreprocessingEngine.clampedSBase(state)
+        val anchors = ScheduleAndExerciseEngine.anchorTimes(state.msfSc, sBase)
+        scheduleFixedSlotsIfEnabled(latestOut, anchors.tWakeHour, anchors.tBedHour)
     }
 
     /**
@@ -445,9 +503,15 @@ class BioEngineCoordinator(
             rawPayload
         }
         repository.inTransaction {
+            val currentTheme = repository.getSettings().themeMode
             repository.clearAllUserData()
             repository.saveUserState(payload.userState)
-            repository.saveSettings(payload.settings)
+            val restoredSettings = if (rawPayload.demoShiftToToday) {
+                payload.settings.copy(themeMode = currentTheme)
+            } else {
+                payload.settings
+            }
+            repository.saveSettings(restoredSettings)
             payload.dailyLogs.forEach { repository.upsertDailyLog(it) }
             payload.stateSnapshots.forEach { (dateIso, state) ->
                 repository.saveStateSnapshotBefore(dateIso, state)
@@ -628,11 +692,16 @@ class BioEngineCoordinator(
             bifurcationActive = sleepDebtEval.bifurcation
         )
 
+        // Preserve live notification fatigue telemetry so editing/replaying sleep never resets X_t
+        val liveState = repository.getUserState()
         val updatedState = stateAfterBayes.copy(
             tpmS = sleepDebtEval.newTpmSw,
             umpS = sleepDebtEval.newUmp.s,
             umpL = sleepDebtEval.newUmp.l,
             debtEff = sleepDebtEval.newDebtEff,
+            notifFatigueX = liveState.notifFatigueX,
+            lastFatigueEvalMs = liveState.lastFatigueEvalMs,
+            lastWeeklyRecalDate = stateAfterBayes.lastWeeklyRecalDate ?: liveState.lastWeeklyRecalDate,
             firstLogDate = stateAfterBayes.firstLogDate ?: log.dateIso,
             lastLogDate = maxOfDateIso(stateAfterBayes.lastLogDate, log.dateIso),
             updatedAtMs = nowMs
@@ -660,6 +729,60 @@ class BioEngineCoordinator(
         repository.upsertDailyOutput(output)
 
         return output to (anchors.tWakeHour to anchors.tBedHour)
+    }
+
+    /**
+     * Chronologically replays all daily logs from [startDateIso] through the latest logged date,
+     * ensuring editing or backfilling a past day keeps S_base, UMP, debt_eff, and snapshots 100% consistent.
+     */
+    private fun replayFromDateInTransaction(
+        startDateIso: String,
+        nowMs: Long
+    ): Pair<DailyOutput, Pair<Double, Double>> {
+        val allLogs = repository.getAllDailyLogs()
+        val startIdx = allLogs.indexOfFirst { it.dateIso == startDateIso }
+        require(startIdx >= 0) { "No daily_log found for $startDateIso" }
+
+        // If we already have a snapshot for startDateIso and it's either the first log or has a known prior,
+        // start from that snapshot; if inserting a brand-new historical date before existing logs,
+        // replay from the nearest earlier snapshot (or Day 0 UserState if before all logs).
+        val existingSnap = repository.getStateSnapshotBefore(startDateIso)
+        val (replayStartIdx, initialState) = when {
+            existingSnap != null -> startIdx to existingSnap
+            startIdx == 0 -> 0 to UserState(
+                msfSc = repository.getUserState().msfSc,
+                circadianPhaseP = repository.getUserState().circadianPhaseP,
+                ed50Mel = repository.getUserState().ed50Mel,
+                notifFatigueX = repository.getUserState().notifFatigueX,
+                lastFatigueEvalMs = repository.getUserState().lastFatigueEvalMs,
+                lastWeeklyRecalDate = repository.getUserState().lastWeeklyRecalDate
+            )
+            startIdx == allLogs.lastIndex -> startIdx to repository.getUserState()
+            else -> {
+                // Inserted between earlier and later logs: replay from the day right before startIdx
+                val prevDate = allLogs[startIdx - 1].dateIso
+                val prevSnap = repository.getStateSnapshotBefore(prevDate) ?: UserState()
+                (startIdx - 1) to prevSnap
+            }
+        }
+
+        var runningState = initialState
+        var targetResult: Pair<DailyOutput, Pair<Double, Double>>? = null
+        var latestResult: Pair<DailyOutput, Pair<Double, Double>>? = null
+
+        for (i in replayStartIdx until allLogs.size) {
+            val dayLog = allLogs[i]
+            repository.saveStateSnapshotBefore(dayLog.dateIso, runningState)
+            val res = recomputeDayInTransaction(dayLog, runningState, nowMs)
+            runningState = repository.getUserState()
+            if (dayLog.dateIso == startDateIso) {
+                targetResult = res
+            }
+            latestResult = res
+        }
+
+        // Return the output for the edited day while keeping UserState & latest day's fixed slots synced
+        return targetResult ?: latestResult!!
     }
 
     private fun scheduleFixedSlotsIfEnabled(output: DailyOutput, baseWakeHour: Double, baseBedHour: Double) {

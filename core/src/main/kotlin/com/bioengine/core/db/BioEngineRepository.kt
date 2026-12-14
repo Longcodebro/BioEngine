@@ -1,5 +1,6 @@
 package com.bioengine.core.db
 
+import com.bioengine.core.model.ActiveDeepWorkTimerRecord
 import com.bioengine.core.model.AlertnessPoint
 import com.bioengine.core.model.AppSettings
 import com.bioengine.core.model.CaffeineLog
@@ -142,6 +143,22 @@ class BioEngineRepository(
         ).reversed()
     }
 
+    fun getDailyLogsFrom(fromDateIso: String): List<DailyLogRecord> {
+        return db.query(
+            """
+            SELECT date_iso, t_bed_raw_min, t_wake_min, sol_min, kss_morning, is_free_day,
+                   t_sleep_hour, tst_hours, continuous_wake_hours, last_leisure_min, reopen_cnt,
+                   ambient_lux, scr_brightness, night_filter, screen_on_evening, score_view_count,
+                   created_at_ms, updated_at_ms
+            FROM daily_logs
+            WHERE date_iso >= ?
+            ORDER BY date_iso ASC
+            """.trimIndent(),
+            listOf(fromDateIso),
+            ::mapDailyLog
+        )
+    }
+
     fun getAllDailyLogs(): List<DailyLogRecord> {
         return db.query(
             """
@@ -219,11 +236,33 @@ class BioEngineRepository(
     fun saveStateSnapshotBefore(dateIso: String, stateBefore: UserState) {
         db.execute(
             """
-            INSERT OR IGNORE INTO daily_state_snapshots (date_iso, state_before_json)
+            INSERT INTO daily_state_snapshots (date_iso, state_before_json)
             VALUES (?, ?)
+            ON CONFLICT(date_iso) DO UPDATE SET state_before_json = excluded.state_before_json
             """.trimIndent(),
             listOf(dateIso, json.encodeToString(stateBefore))
         )
+    }
+
+    fun getActiveDeepWorkTimer(): ActiveDeepWorkTimerRecord? {
+        val raw = db.queryOne("SELECT value FROM app_settings WHERE key = ?", listOf(KEY_ACTIVE_DW_TIMER)) {
+            it.getString(0)
+        } ?: return null
+        return runCatching { json.decodeFromString<ActiveDeepWorkTimerRecord>(raw) }.getOrNull()
+    }
+
+    fun saveActiveDeepWorkTimer(record: ActiveDeepWorkTimerRecord) {
+        db.execute(
+            """
+            INSERT INTO app_settings (key, value) VALUES (?, ?)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value
+            """.trimIndent(),
+            listOf(KEY_ACTIVE_DW_TIMER, json.encodeToString(record))
+        )
+    }
+
+    fun clearActiveDeepWorkTimer() {
+        db.execute("DELETE FROM app_settings WHERE key = ?", listOf(KEY_ACTIVE_DW_TIMER))
     }
 
     fun getAllStateSnapshots(): Map<String, UserState> {
@@ -645,5 +684,6 @@ class BioEngineRepository(
 
     companion object {
         private const val KEY_APP_SETTINGS = "app_settings_json"
+        private const val KEY_ACTIVE_DW_TIMER = "active_deep_work_timer_json"
     }
 }

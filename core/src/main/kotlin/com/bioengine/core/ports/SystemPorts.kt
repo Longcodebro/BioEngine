@@ -40,6 +40,7 @@ interface ScreenUsageProvider {
 interface AmbientLightProvider {
     fun hasLightSensor(): Boolean
     fun readCurrentSnapshot(): AmbientLightReading?
+    suspend fun readCurrentSnapshotAsync(timeoutMs: Long = 1500L): AmbientLightReading? = readCurrentSnapshot()
 }
 
 /** Abstraction for local OS notification scheduling (3 Fixed Slots + real-time JITAI). */

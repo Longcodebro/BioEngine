@@ -134,11 +134,20 @@ fun ScreeningScreen(
                         color = BioPalette.Teal,
                         modifier = Modifier.testTag("screening_score_text")
                     )
-                    BioStatusPill(
-                        text = result.referenceBand.substringBefore(" —"),
-                        backgroundColor = Color.White,
-                        contentColor = BioPalette.Teal
-                    )
+                    Spacer(Modifier.width(12.dp))
+                    androidx.compose.material3.Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = BioPalette.BadgeSurface,
+                        modifier = Modifier.weight(1f, fill = false)
+                    ) {
+                        Text(
+                            text = result.referenceBand.substringBefore(" —"),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = BioPalette.Teal,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
                 }
                 Spacer(Modifier.height(10.dp))
                 val frac = (result.totalScore.toFloat() / result.maxScore.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
@@ -153,10 +162,23 @@ fun ScreeningScreen(
                                 .weight(1f)
                                 .height(6.dp)
                                 .clip(RoundedCornerShape(50))
-                                .background(if (active) BioPalette.Teal else Color.White)
+                                .background(if (active) BioPalette.Teal else BioPalette.BadgeSurface)
                         )
                     }
                 }
+            }
+
+            if (selectedTab == 0 || selectedTab == 1) {
+                Text(
+                    text = if (selectedTab == 0) {
+                        "Thang điểm: 0 = Không  ·  2 = Vừa  ·  4 = Rất nặng"
+                    } else {
+                        "Khả năng ngủ gật: 0 = Không  ·  2 = Trung bình  ·  3 = Rất cao"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = BioPalette.InkSecondary,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
             }
 
             when (selectedTab) {
@@ -184,7 +206,7 @@ fun ScreeningScreen(
                                     Text(
                                         "$opt",
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = if (selected) Color.White else BioPalette.InkPrimary
+                                        color = if (selected) BioPalette.OnAccent else BioPalette.InkPrimary
                                     )
                                 }
                             }
@@ -215,7 +237,7 @@ fun ScreeningScreen(
                                     Text(
                                         "$opt",
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = if (selected) Color.White else BioPalette.InkPrimary
+                                        color = if (selected) BioPalette.OnAccent else BioPalette.InkPrimary
                                     )
                                 }
                             }
@@ -251,7 +273,7 @@ fun ScreeningScreen(
                                     Text(
                                         label,
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = if (selected) Color.White else BioPalette.InkPrimary
+                                        color = if (selected) BioPalette.OnAccent else BioPalette.InkPrimary
                                     )
                                 }
                             }
@@ -263,7 +285,10 @@ fun ScreeningScreen(
             Button(
                 onClick = onBack,
                 shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.buttonColors(containerColor = BioPalette.Teal),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = BioPalette.Teal,
+                    contentColor = BioPalette.OnAccent
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)

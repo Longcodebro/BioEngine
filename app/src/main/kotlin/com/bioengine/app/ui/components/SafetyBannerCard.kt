@@ -46,7 +46,7 @@ fun SafetyBannerCard(
                 contentPadding = 14.dp
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    BioIconBadge(Icons.Outlined.WarningAmber, BioPalette.Coral, Color.White, 34.dp)
+                    BioIconBadge(Icons.Outlined.WarningAmber, BioPalette.Coral, BioPalette.BadgeSurface, 34.dp)
                     Spacer(Modifier.width(10.dp))
                     Column {
                         Text(
@@ -73,7 +73,7 @@ fun SafetyBannerCard(
                 contentPadding = 14.dp
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    BioIconBadge(Icons.Outlined.SelfImprovement, BioPalette.Indigo, Color.White, 34.dp)
+                    BioIconBadge(Icons.Outlined.SelfImprovement, BioPalette.Indigo, BioPalette.BadgeSurface, 34.dp)
                     Spacer(Modifier.width(10.dp))
                     Column {
                         Text(
@@ -100,7 +100,7 @@ fun SafetyBannerCard(
                 contentPadding = 14.dp
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    BioIconBadge(Icons.Outlined.HealthAndSafety, BioPalette.Amber, Color.White, 34.dp)
+                    BioIconBadge(Icons.Outlined.HealthAndSafety, BioPalette.Amber, BioPalette.BadgeSurface, 34.dp)
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -120,7 +120,10 @@ fun SafetyBannerCard(
                 Button(
                     onClick = onOpenScreening,
                     shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.buttonColors(containerColor = BioPalette.Amber),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = BioPalette.Amber,
+                        contentColor = BioPalette.OnAccent
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("btn_open_screening_banner")

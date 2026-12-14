@@ -20,6 +20,8 @@ import androidx.compose.material.icons.outlined.Spa
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -232,3 +234,14 @@ fun formatDayMonth(dateIso: String): String {
         "%02d/%02d".format(d.dayOfMonth, d.monthValue)
     }.getOrDefault(dateIso.takeLast(5))
 }
+
+@Composable
+fun bioSwitchColors(
+    checkedTrackColor: Color = BioPalette.Teal
+): SwitchColors = SwitchDefaults.colors(
+    checkedThumbColor = BioPalette.OnAccent,
+    checkedTrackColor = checkedTrackColor,
+    uncheckedThumbColor = BioPalette.InkSecondary,
+    uncheckedTrackColor = BioPalette.SoftTrack,
+    uncheckedBorderColor = BioPalette.InkSecondary.copy(alpha = 0.55f)
+)

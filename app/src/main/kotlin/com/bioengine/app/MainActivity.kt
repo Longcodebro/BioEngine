@@ -58,12 +58,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val app = application as BioEngineApplication
         setContent {
-            BioEngineTheme {
-                val vm: BioEngineViewModel = viewModel(
-                    factory = BioEngineViewModel.factory(app.container)
-                )
-                BioEngineRootApp(viewModel = vm)
-            }
+            val vm: BioEngineViewModel = viewModel(
+                factory = BioEngineViewModel.factory(app.container)
+            )
+            BioEngineRootApp(viewModel = vm)
         }
     }
 }
@@ -95,108 +93,114 @@ fun BioEngineRootApp(
         Triple(Routes.SETTINGS, "Cài đặt", Icons.Outlined.Settings)
     )
 
-    Scaffold(
-        containerColor = BioPalette.Canvas,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        bottomBar = {
-            if (currentRoute != Routes.SCREENING) {
-                Column {
-                    HorizontalDivider(color = BioPalette.Hairline, thickness = 1.dp)
-                    NavigationBar(
-                        containerColor = BioPalette.Card,
-                        tonalElevation = 0.dp
-                    ) {
-                        navItems.forEach { (route, label, icon) ->
-                            NavigationBarItem(
-                                selected = currentRoute == route,
-                                onClick = {
-                                    navController.navigate(route) {
-                                        popUpTo(navController.graph.findStartDestination().id) {
-                                            saveState = true
+    BioEngineTheme(themeMode = state.settings.themeMode) {
+        Scaffold(
+            containerColor = BioPalette.Canvas,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            bottomBar = {
+                if (currentRoute != Routes.SCREENING) {
+                    Column {
+                        HorizontalDivider(color = BioPalette.Hairline, thickness = 1.dp)
+                        NavigationBar(
+                            containerColor = BioPalette.Card,
+                            tonalElevation = 0.dp
+                        ) {
+                            navItems.forEach { (route, label, icon) ->
+                                NavigationBarItem(
+                                    selected = currentRoute == route,
+                                    onClick = {
+                                        navController.navigate(route) {
+                                            popUpTo(navController.graph.findStartDestination().id) {
+                                                saveState = true
+                                            }
+                                            launchSingleTop = true
+                                            restoreState = true
                                         }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                icon = { Icon(icon, contentDescription = label) },
-                                label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = BioPalette.InkPrimary,
-                                    selectedTextColor = BioPalette.InkPrimary,
-                                    indicatorColor = BioPalette.TealNavPill,
-                                    unselectedIconColor = BioPalette.InkSecondary,
-                                    unselectedTextColor = BioPalette.InkSecondary
-                                ),
-                                modifier = Modifier.testTag("nav_$route")
-                            )
+                                    },
+                                    icon = { Icon(icon, contentDescription = label) },
+                                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = BioPalette.InkPrimary,
+                                        selectedTextColor = BioPalette.InkPrimary,
+                                        indicatorColor = BioPalette.TealNavPill,
+                                        unselectedIconColor = BioPalette.InkSecondary,
+                                        unselectedTextColor = BioPalette.InkSecondary
+                                    ),
+                                    modifier = Modifier.testTag("nav_$route")
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            NavHost(navController = navController, startDestination = Routes.DASHBOARD) {
-                composable(Routes.DASHBOARD) {
-                    com.bioengine.app.ui.screens.DashboardScreen(
-                        state = state,
-                        onNavigateCheckIn = { navController.navigate(Routes.LOGGING) },
-                        onNavigateDeepWork = { navController.navigate(Routes.DEEP_WORK) },
-                        onNavigateScreening = { navController.navigate(Routes.SCREENING) },
-                        onDashboardViewed = { viewModel.recordDashboardScoreView() }
-                    )
-                }
-                composable(Routes.LOGGING) {
-                    com.bioengine.app.ui.screens.LoggingHostScreen(
-                        state = state,
-                        onSubmitCheckIn = { bed, wake, sol, kss, free, contWake ->
-                            viewModel.submitMorningCheckIn(bed, wake, sol, kss, free, contWake)
-                            navController.navigate(Routes.DASHBOARD) {
-                                popUpTo(Routes.DASHBOARD) { inclusive = false }
-                                launchSingleTop = true
-                            }
-                        },
-                        onLogExercise = viewModel::logExercise,
-                        onDeleteExercise = viewModel::deleteExercise,
-                        onLogCaffeine = viewModel::logCaffeine,
-                        onDeleteCaffeine = viewModel::deleteCaffeine,
-                        onReadLightSensor = viewModel::readAmbientLightSnapshot,
-                        onRecordEveningHygiene = viewModel::recordEveningHygiene
-                    )
-                }
-                composable(Routes.DEEP_WORK) {
-                    com.bioengine.app.ui.screens.DeepWorkScreen(
-                        state = state,
-                        onStartTimer = viewModel::startDeepWorkTimer,
-                        onTickTimer = viewModel::tickDeepWorkTimer,
-                        onRecordDistraction = viewModel::recordTimerDistraction,
-                        onFinishTimer = viewModel::finishActiveDeepWorkTimer,
-                        onSaveManualSession = viewModel::saveManualDeepWorkSession
-                    )
-                }
-                composable(Routes.TRENDS) {
-                    com.bioengine.app.ui.screens.TrendsScreen(state = state)
-                }
-                composable(Routes.SETTINGS) {
-                    com.bioengine.app.ui.screens.SettingsScreen(
-                        state = state,
-                        onUpdateSettings = viewModel::updateSettings,
-                        onRunWeeklyRecalibration = viewModel::runWeeklyRecalibration,
-                        onEvaluateJitai = viewModel::evaluateJitaiCheck,
-                        onExportBackup = viewModel::exportBackupJson,
-                        onImportBackup = viewModel::importBackupJson,
-                        onOpenScreening = { navController.navigate(Routes.SCREENING) },
-                        onRefreshPermissions = { viewModel.refreshAll() }
-                    )
-                }
-                composable(Routes.SCREENING) {
-                    com.bioengine.app.ui.screens.ScreeningScreen(
-                        onBack = { navController.popBackStack() }
-                    )
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                NavHost(navController = navController, startDestination = Routes.DASHBOARD) {
+                    composable(Routes.DASHBOARD) {
+                        com.bioengine.app.ui.screens.DashboardScreen(
+                            state = state,
+                            onNavigateCheckIn = { navController.navigate(Routes.LOGGING) },
+                            onNavigateDeepWork = { navController.navigate(Routes.DEEP_WORK) },
+                            onNavigateScreening = { navController.navigate(Routes.SCREENING) },
+                            onDashboardViewed = { viewModel.recordDashboardScoreView() }
+                        )
+                    }
+                    composable(Routes.LOGGING) {
+                        com.bioengine.app.ui.screens.LoggingHostScreen(
+                            state = state,
+                            onSelectCheckInDate = viewModel::selectCheckInDate,
+                            onSubmitCheckIn = { bed, wake, sol, kss, free, contWake, dateIso ->
+                                viewModel.submitMorningCheckIn(bed, wake, sol, kss, free, contWake, dateIso)
+                                navController.navigate(Routes.DASHBOARD) {
+                                    popUpTo(Routes.DASHBOARD) { inclusive = false }
+                                    launchSingleTop = true
+                                }
+                            },
+                            onLogExercise = viewModel::logExercise,
+                            onDeleteExercise = viewModel::deleteExercise,
+                            onLogCaffeine = viewModel::logCaffeine,
+                            onDeleteCaffeine = viewModel::deleteCaffeine,
+                            onReadLightSensorAsync = viewModel::readAmbientLightSnapshotAsync,
+                            onRecordEveningHygiene = viewModel::recordEveningHygiene
+                        )
+                    }
+                    composable(Routes.DEEP_WORK) {
+                        com.bioengine.app.ui.screens.DeepWorkScreen(
+                            state = state,
+                            onStartTimer = viewModel::startDeepWorkTimer,
+                            onTickTimer = viewModel::tickDeepWorkTimer,
+                            onRecordDistraction = viewModel::recordTimerDistraction,
+                            onFinishTimer = viewModel::finishActiveDeepWorkTimer,
+                            onCancelTimer = viewModel::cancelActiveDeepWorkTimer,
+                            onSaveManualSession = viewModel::saveManualDeepWorkSession
+                        )
+                    }
+                    composable(Routes.TRENDS) {
+                        com.bioengine.app.ui.screens.TrendsScreen(state = state)
+                    }
+                    composable(Routes.SETTINGS) {
+                        com.bioengine.app.ui.screens.SettingsScreen(
+                            state = state,
+                            onUpdateSettings = viewModel::updateSettings,
+                            onUpdateThemeMode = viewModel::updateThemeMode,
+                            onRunWeeklyRecalibration = viewModel::runWeeklyRecalibration,
+                            onEvaluateJitai = viewModel::evaluateJitaiCheck,
+                            onExportBackup = viewModel::exportBackupJson,
+                            onImportBackup = viewModel::importBackupJson,
+                            onResetAllData = viewModel::resetAllData,
+                            onOpenScreening = { navController.navigate(Routes.SCREENING) },
+                            onRefreshPermissions = { viewModel.refreshAll() }
+                        )
+                    }
+                    composable(Routes.SCREENING) {
+                        com.bioengine.app.ui.screens.ScreeningScreen(
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
                 }
             }
         }

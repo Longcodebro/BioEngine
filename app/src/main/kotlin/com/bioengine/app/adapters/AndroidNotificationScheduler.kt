@@ -12,9 +12,14 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import com.bioengine.app.BioEngineApplication
+import com.bioengine.app.MainActivity
 import com.bioengine.core.model.FixedNotificationSlotType
 import com.bioengine.core.model.ScheduledNotification
 import com.bioengine.core.ports.NotificationScheduler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -142,11 +147,21 @@ class AndroidNotificationScheduler(
             body: String
         ) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            val launchIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val contentIntent = PendingIntent.getActivity(
+                context,
+                notificationId,
+                launchIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
             val notif = NotificationCompat.Builder(context, channelId)
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setContentIntent(contentIntent)
                 .setAutoCancel(true)
                 .build()
             runCatching { nm.notify(notificationId, notif) }
@@ -162,5 +177,27 @@ class BioEngineNotificationReceiver : BroadcastReceiver() {
         val title = intent.getStringExtra(AndroidNotificationScheduler.EXTRA_TITLE) ?: "BioEngine"
         val body = intent.getStringExtra(AndroidNotificationScheduler.EXTRA_BODY) ?: return
         AndroidNotificationScheduler.showNotification(context, channelId, notifId, title, body)
+    }
+}
+
+/**
+ * Restores AlarmManager Fixed Slots and periodic JobScheduler worker after reboot or app upgrade.
+ */
+class BioEngineBootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val action = intent.action ?: return
+        if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val app = context.applicationContext as? BioEngineApplication
+                app?.container?.coordinator?.rescheduleFixedSlotsForLatestDay()
+                BioEngineBackgroundJobService.schedulePeriodic(context.applicationContext)
+            } catch (_: Throwable) {
+                // Never crash boot broadcast receiver
+            } finally {
+                pending.finish()
+            }
+        }
     }
 }

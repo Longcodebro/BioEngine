@@ -272,6 +272,7 @@ private fun SmoothAreaChartCard(
             BioStatusPill(badgeText, badgeBg, badgeFg)
         }
         Spacer(Modifier.height(14.dp))
+        val colors = BioPalette.current
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
@@ -283,8 +284,8 @@ private fun SmoothAreaChartCard(
             val padBottom = 10f
             val plotH = h - padTop - padBottom
 
-            drawLine(BioPalette.Hairline, Offset(0f, padTop + plotH), Offset(w, padTop + plotH), strokeWidth = 1.5f)
-            drawLine(BioPalette.SoftTrack, Offset(0f, padTop + plotH / 2f), Offset(w, padTop + plotH / 2f), strokeWidth = 1f)
+            drawLine(colors.hairline, Offset(0f, padTop + plotH), Offset(w, padTop + plotH), strokeWidth = 1.5f)
+            drawLine(colors.softTrack, Offset(0f, padTop + plotH / 2f), Offset(w, padTop + plotH / 2f), strokeWidth = 1f)
 
             if (values.size == 1) {
                 val y = padTop + plotH * (1f - (values[0] / maxVal).toFloat().coerceIn(0f, 1f))
@@ -312,7 +313,7 @@ private fun SmoothAreaChartCard(
                 )
                 drawPath(linePath, lineColor, style = Stroke(width = 4.5f, cap = StrokeCap.Round))
                 pts.forEach { p ->
-                    drawCircle(BioPalette.Card, radius = 5.5f, center = p)
+                    drawCircle(colors.card, radius = 5.5f, center = p)
                     drawCircle(lineColor, radius = 4f, center = p)
                 }
             }
@@ -348,6 +349,7 @@ private fun SleepBarChartCard(
             BioStatusPill(badgeText, BioPalette.IndigoSoft, BioPalette.Indigo)
         }
         Spacer(Modifier.height(14.dp))
+        val colors = BioPalette.current
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
@@ -357,7 +359,7 @@ private fun SleepBarChartCard(
             val h = size.height
             val targetY = h * (1f - (targetHours / maxHours).toFloat().coerceIn(0f, 1f))
             drawLine(
-                color = BioPalette.Indigo.copy(alpha = 0.45f),
+                color = colors.indigo.copy(alpha = 0.45f),
                 start = Offset(0f, targetY),
                 end = Offset(w, targetY),
                 strokeWidth = 2f,
@@ -369,7 +371,7 @@ private fun SleepBarChartCard(
             values.forEachIndexed { idx, v ->
                 val barH = h * (v / maxHours).toFloat().coerceIn(0.05f, 1f)
                 val x = idx * slotW + (slotW - barW) / 2f
-                val color = if (idx == values.lastIndex) BioPalette.Indigo else BioPalette.Indigo.copy(alpha = 0.72f)
+                val color = if (idx == values.lastIndex) colors.indigo else colors.indigo.copy(alpha = 0.72f)
                 drawRoundRect(
                     color = color,
                     topLeft = Offset(x, h - barH),

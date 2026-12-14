@@ -61,6 +61,7 @@ fun DeepWorkScreen(
     onTickTimer: () -> Unit,
     onRecordDistraction: (Boolean, Double) -> Unit,
     onFinishTimer: (Double?) -> Unit,
+    onCancelTimer: () -> Unit,
     onSaveManualSession: (Int, Double, DeepWorkType, Int, Int, Double) -> Unit
 ) {
     val active = state.activeDeepWork
@@ -70,12 +71,20 @@ fun DeepWorkScreen(
         ?: ScheduleAndExerciseEngine.deepWorkBreakMinutes(state.userState.debtEff)).roundToInt()
 
     var selectedTypeIdx by rememberSaveable { mutableStateOf(0) }
-    val selectedType = if (selectedTypeIdx == 0) DeepWorkType.ANALYTICAL else DeepWorkType.CREATIVE
+    val effectiveTypeIdx = if (active.isRunning) {
+        if (active.dwType == DeepWorkType.ANALYTICAL) 0 else 1
+    } else {
+        selectedTypeIdx
+    }
+    val selectedType = if (effectiveTypeIdx == 0) DeepWorkType.ANALYTICAL else DeepWorkType.CREATIVE
     var manualDurText by rememberSaveable { mutableStateOf(suggestedLDw.toString()) }
     var manualUnlockText by rememberSaveable { mutableStateOf("0") }
     var manualSwitchText by rememberSaveable { mutableStateOf("0") }
 
-    LaunchedEffect(active.isRunning) {
+    LaunchedEffect(active.isRunning, active.startEpochMs) {
+        if (active.isRunning) {
+            onTickTimer()
+        }
         while (active.isRunning) {
             delay(1000L)
             onTickTimer()
@@ -112,7 +121,7 @@ fun DeepWorkScreen(
                 "Phân tích" to "chip_dw_analytical",
                 "Sáng tạo" to "chip_dw_creative"
             ),
-            selectedIndex = selectedTypeIdx,
+            selectedIndex = effectiveTypeIdx,
             onSelect = { if (!active.isRunning) selectedTypeIdx = it },
             modifier = Modifier.fillMaxWidth()
         )
@@ -134,16 +143,17 @@ fun DeepWorkScreen(
                     modifier = Modifier.size(204.dp),
                     contentAlignment = Alignment.Center
                 ) {
+                    val ringColors = BioPalette.current
                     Canvas(modifier = Modifier.size(196.dp)) {
                         drawArc(
-                            color = BioPalette.TealSoft,
+                            color = ringColors.tealSoft,
                             startAngle = -90f,
                             sweepAngle = 360f,
                             useCenter = false,
                             style = Stroke(width = 14.dp.toPx(), cap = StrokeCap.Round)
                         )
                         drawArc(
-                            color = BioPalette.Teal,
+                            color = ringColors.teal,
                             startAngle = -90f,
                             sweepAngle = progress * 360f,
                             useCenter = false,
@@ -231,22 +241,44 @@ fun DeepWorkScreen(
 
                     Spacer(Modifier.height(12.dp))
 
-                    Button(
-                        onClick = { onFinishTimer(null) },
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = BioPalette.Teal),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("btn_dw_finish")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text("Hoàn tất phiên", fontWeight = FontWeight.SemiBold)
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = onCancelTimer,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, BioPalette.Hairline),
+                            modifier = Modifier
+                                .weight(0.42f)
+                                .height(48.dp)
+                                .testTag("btn_dw_cancel")
+                        ) {
+                            Text("Hủy", color = BioPalette.InkSecondary, fontWeight = FontWeight.SemiBold)
+                        }
+                        Button(
+                            onClick = { onFinishTimer(null) },
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = BioPalette.Teal,
+                                contentColor = BioPalette.OnAccent
+                            ),
+                            modifier = Modifier
+                                .weight(0.58f)
+                                .height(48.dp)
+                                .testTag("btn_dw_finish")
+                        ) {
+                            Text("Hoàn tất phiên", fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 } else {
                     Button(
                         onClick = { onStartTimer(selectedType, suggestedLDw) },
                         shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = BioPalette.Teal),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = BioPalette.Teal,
+                            contentColor = BioPalette.OnAccent
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)

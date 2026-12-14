@@ -150,7 +150,10 @@ fun DashboardScreen(
                     Button(
                         onClick = onNavigateCheckIn,
                         shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.buttonColors(containerColor = BioPalette.Teal),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = BioPalette.Teal,
+                            contentColor = BioPalette.OnAccent
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
@@ -189,16 +192,17 @@ fun DashboardScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 val sweep = (output.drsScore / 100.0).toFloat().coerceIn(0f, 1f) * 360f
+                                val ringColors = BioPalette.current
                                 Canvas(modifier = Modifier.size(110.dp)) {
                                     drawArc(
-                                        color = BioPalette.TealSoft,
+                                        color = ringColors.tealSoft,
                                         startAngle = -90f,
                                         sweepAngle = 360f,
                                         useCenter = false,
                                         style = Stroke(width = 11.dp.toPx(), cap = StrokeCap.Round)
                                     )
                                     drawArc(
-                                        color = BioPalette.Teal,
+                                        color = ringColors.teal,
                                         startAngle = -90f,
                                         sweepAngle = sweep,
                                         useCenter = false,
@@ -277,7 +281,10 @@ fun DashboardScreen(
                         Button(
                             onClick = onNavigateDeepWork,
                             shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = BioPalette.Teal),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = BioPalette.Teal,
+                                contentColor = BioPalette.OnAccent
+                            ),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -341,14 +348,15 @@ fun DashboardScreen(
                             modifier = Modifier.weight(1f)
                         )
                         val hygScore = output.pillarScores.dHyg.roundToInt()
+                        val hygOptimal = hygScore >= 85
                         PillarBentoCard(
                             title = "Vệ sinh số",
                             score = hygScore,
-                            tagText = if (hygScore >= 85) "Tối ưu" else "Cần chú ý",
+                            tagText = if (hygOptimal) "Tối ưu" else "Cần chú ý",
                             icon = Icons.Outlined.PhonelinkErase,
-                            accent = BioPalette.Coral,
-                            bgTint = BioPalette.CoralSoft,
-                            borderColor = BioPalette.CoralBorder,
+                            accent = if (hygOptimal) BioPalette.Teal else BioPalette.Coral,
+                            bgTint = if (hygOptimal) BioPalette.TealTint else BioPalette.CoralSoft,
+                            borderColor = if (hygOptimal) BioPalette.TealSoft else BioPalette.CoralBorder,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -371,7 +379,7 @@ fun DashboardScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            BioIconBadge(Icons.Outlined.Bedtime, BioPalette.Indigo, Color.White, 34.dp)
+                            BioIconBadge(Icons.Outlined.Bedtime, BioPalette.Indigo, BioPalette.BadgeSurface, 34.dp)
                             Spacer(Modifier.width(10.dp))
                             Column {
                                 Text("Ngủ trưa ${nap.durationMin} phút", style = MaterialTheme.typography.titleSmall, color = BioPalette.Indigo)
@@ -382,7 +390,7 @@ fun DashboardScreen(
                                 )
                             }
                         }
-                        BioStatusPill("Khuyến nghị", Color.White, BioPalette.Indigo)
+                        BioStatusPill("Khuyến nghị", BioPalette.BadgeSurface, BioPalette.Indigo)
                     }
                 }
             }
@@ -515,7 +523,7 @@ private fun PillarBentoCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            BioIconBadge(icon = icon, tint = accent, backgroundColor = Color.White, size = 32.dp)
+            BioIconBadge(icon = icon, tint = accent, backgroundColor = BioPalette.BadgeSurface, size = 32.dp)
             Text(
                 text = tagText,
                 style = MaterialTheme.typography.labelSmall,
@@ -540,7 +548,7 @@ private fun PillarBentoCard(
                 .fillMaxWidth()
                 .height(6.dp)
                 .clip(RoundedCornerShape(50))
-                .background(Color.White.copy(alpha = 0.75f))
+                .background(BioPalette.BadgeSurface.copy(alpha = 0.75f))
         ) {
             Box(
                 modifier = Modifier

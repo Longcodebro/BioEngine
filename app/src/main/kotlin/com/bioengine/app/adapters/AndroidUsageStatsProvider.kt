@@ -5,6 +5,7 @@ import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.os.Build
+import android.os.PowerManager
 import android.os.Process
 import com.bioengine.core.math.CircularTime
 import com.bioengine.core.ports.DetectedSleepWindow
@@ -14,6 +15,12 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
+
+internal data class SimpleUsageEvent(
+    val eventType: Int,
+    val timeStamp: Long,
+    val packageName: String?
+)
 
 /**
  * Passive UsageStatsManager adapter for auto-prefill & distraction telemetry.
@@ -134,73 +141,108 @@ class AndroidUsageStatsProvider(
         return runCatching {
             val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
                 ?: return null
-            val leisureSet = leisurePackages.toSet()
             val nowMs = System.currentTimeMillis()
             val startMs = nowMs - 4 * 3_600_000L
             val events = usm.queryEvents(startMs, nowMs) ?: return null
             val ev = UsageEvents.Event()
+            val list = ArrayList<SimpleUsageEvent>()
+            while (events.hasNextEvent()) {
+                events.getNextEvent(ev)
+                list.add(SimpleUsageEvent(ev.eventType, ev.timeStamp, ev.packageName))
+            }
+            val isInteractiveNow = runCatching {
+                val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                pm?.isInteractive ?: true
+            }.getOrDefault(true)
 
+            computeEveningPhoneMetrics(
+                events = list,
+                nowMs = nowMs,
+                targetBedMin = targetBedMin,
+                leisurePackages = leisurePackages.toSet(),
+                isScreenCurrentlyInteractive = isInteractiveNow,
+                zoneId = zoneId
+            )
+        }.getOrNull()
+    }
+
+    companion object {
+        /**
+         * Pure reducer computing ONLY the *currently ongoing* screen-on and leisure session
+         * lengths ending at [nowMs], plus distinct post-bedtime leisure reopens.
+         */
+        internal fun computeEveningPhoneMetrics(
+            events: List<SimpleUsageEvent>,
+            nowMs: Long,
+            targetBedMin: Int,
+            leisurePackages: Set<String>,
+            isScreenCurrentlyInteractive: Boolean,
+            zoneId: ZoneId
+        ): PassivePhoneMetrics {
             var unlocks = 0
             var switches = 0
             var lastPkg: String? = null
             var lastLeisureMin: Int? = null
             var reopenCnt = 0
             var leisureStartMs: Long? = null
-            var continuousLeisureMs = 0L
             var screenOnStartMs: Long? = null
-            var continuousScreenOnMs = 0L
+            var inLeisureSession = false
 
-            while (events.hasNextEvent()) {
-                events.getNextEvent(ev)
+            for (ev in events) {
                 when (ev.eventType) {
                     UsageEvents.Event.KEYGUARD_HIDDEN -> unlocks++
                     UsageEvents.Event.SCREEN_INTERACTIVE -> {
                         if (screenOnStartMs == null) screenOnStartMs = ev.timeStamp
                     }
                     UsageEvents.Event.SCREEN_NON_INTERACTIVE -> {
-                        screenOnStartMs?.let { s ->
-                            continuousScreenOnMs = maxOf(continuousScreenOnMs, ev.timeStamp - s)
-                        }
                         screenOnStartMs = null
                         leisureStartMs = null
+                        inLeisureSession = false
                     }
                     UsageEvents.Event.ACTIVITY_RESUMED -> {
                         val pkg = ev.packageName ?: continue
+                        if (screenOnStartMs == null) screenOnStartMs = ev.timeStamp
                         if (lastPkg != null && pkg != lastPkg) switches++
                         lastPkg = pkg
 
-                        if (pkg in leisureSet) {
+                        if (pkg in leisurePackages) {
                             val zdt = Instant.ofEpochMilli(ev.timeStamp).atZone(zoneId)
                             val evMin = zdt.hour * 60 + zdt.minute
                             if (CircularTime.signedDeltaMinutes(evMin, targetBedMin) > 0) {
                                 lastLeisureMin = evMin
-                                reopenCnt++
+                                if (!inLeisureSession) {
+                                    reopenCnt++
+                                }
                             }
                             if (leisureStartMs == null) leisureStartMs = ev.timeStamp
+                            inLeisureSession = true
                         } else {
-                            leisureStartMs?.let { ls ->
-                                continuousLeisureMs = maxOf(continuousLeisureMs, ev.timeStamp - ls)
-                            }
                             leisureStartMs = null
+                            inLeisureSession = false
                         }
                     }
                 }
             }
-            screenOnStartMs?.let { s ->
-                continuousScreenOnMs = maxOf(continuousScreenOnMs, nowMs - s)
+
+            val ongoingScreenOnMs = if (isScreenCurrentlyInteractive && screenOnStartMs != null) {
+                (nowMs - screenOnStartMs).coerceAtLeast(0L)
+            } else {
+                0L
             }
-            leisureStartMs?.let { ls ->
-                continuousLeisureMs = maxOf(continuousLeisureMs, nowMs - ls)
+            val ongoingLeisureMs = if (isScreenCurrentlyInteractive && leisureStartMs != null) {
+                (nowMs - leisureStartMs).coerceAtLeast(0L)
+            } else {
+                0L
             }
 
-            PassivePhoneMetrics(
+            return PassivePhoneMetrics(
                 unlockCount = unlocks,
                 switchCount = switches,
-                continuousLeisureMin = (continuousLeisureMs / 60_000L).toInt(),
-                continuousScreenOnMin = (continuousScreenOnMs / 60_000L).toInt(),
+                continuousLeisureMin = (ongoingLeisureMs / 60_000L).toInt(),
+                continuousScreenOnMin = (ongoingScreenOnMs / 60_000L).toInt(),
                 lastLeisureMin = lastLeisureMin,
                 reopenCount = reopenCnt
             )
-        }.getOrNull()
+        }
     }
 }

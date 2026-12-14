@@ -23,15 +23,22 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -54,21 +61,24 @@ import com.bioengine.app.ui.components.BioBrandTopBar
 import com.bioengine.app.ui.components.BioCard
 import com.bioengine.app.ui.components.BioSegmentedPill
 import com.bioengine.app.ui.components.BioStatusPill
+import com.bioengine.app.ui.components.bioSwitchColors
 import com.bioengine.app.ui.components.formatDayMonth
 import com.bioengine.app.ui.theme.BioPalette
 import com.bioengine.core.math.CircularTime
 import com.bioengine.core.math.SleepPreprocessingEngine
 import com.bioengine.core.ports.AmbientLightReading
+import java.time.LocalDate
 
 @Composable
 fun LoggingHostScreen(
     state: BioEngineUiState,
-    onSubmitCheckIn: (Int, Int, Int, Int, Boolean, Double?) -> Unit,
+    onSelectCheckInDate: (String) -> Unit,
+    onSubmitCheckIn: (Int, Int, Int, Int, Boolean, Double?, String) -> Unit,
     onLogExercise: (Int, Int, Int) -> Unit,
     onDeleteExercise: (Long) -> Unit,
     onLogCaffeine: (Double, Int) -> Unit,
     onDeleteCaffeine: (Long) -> Unit,
-    onReadLightSensor: () -> AmbientLightReading?,
+    onReadLightSensorAsync: ((AmbientLightReading?) -> Unit) -> Unit,
     onRecordEveningHygiene: (Double, Double, Boolean, Boolean, Int?, Int) -> Unit
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
@@ -107,7 +117,13 @@ fun LoggingHostScreen(
                 )
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    text = formatDayMonth(state.todayIso),
+                    text = formatDayMonth(
+                        if (selectedTab == 0 && state.selectedCheckInDateIso.isNotBlank()) {
+                            state.selectedCheckInDateIso
+                        } else {
+                            state.todayIso
+                        }
+                    ),
                     style = MaterialTheme.typography.labelLarge,
                     color = BioPalette.InkSecondary
                 )
@@ -117,6 +133,7 @@ fun LoggingHostScreen(
         if (selectedTab == 0) {
             CheckInScreen(
                 state = state,
+                onSelectCheckInDate = onSelectCheckInDate,
                 onSubmitCheckIn = onSubmitCheckIn
             )
         } else {
@@ -126,33 +143,95 @@ fun LoggingHostScreen(
                 onDeleteExercise = onDeleteExercise,
                 onLogCaffeine = onLogCaffeine,
                 onDeleteCaffeine = onDeleteCaffeine,
-                onReadLightSensor = onReadLightSensor,
+                onReadLightSensorAsync = onReadLightSensorAsync,
                 onRecordEveningHygiene = onRecordEveningHygiene
             )
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CheckInScreen(
     state: BioEngineUiState,
-    onSubmitCheckIn: (Int, Int, Int, Int, Boolean, Double?) -> Unit
+    onSelectCheckInDate: (String) -> Unit,
+    onSubmitCheckIn: (Int, Int, Int, Int, Boolean, Double?, String) -> Unit
 ) {
-    val prefill = state.morningPrefill
-    val existing = state.todayLog
+    val todayIso = state.todayIso
+    val yesterdayIso = remember(todayIso) {
+        runCatching { LocalDate.parse(todayIso).minusDays(1).toString() }.getOrDefault(todayIso)
+    }
+    val activeDateIso = state.selectedCheckInDateIso.takeIf { it.isNotBlank() } ?: todayIso
+    val isYesterday = activeDateIso == yesterdayIso && yesterdayIso != todayIso
+
+    val prefill = if (activeDateIso == todayIso) {
+        state.selectedCheckInPrefill ?: state.morningPrefill
+    } else {
+        state.selectedCheckInPrefill
+    }
+    val existing = if (activeDateIso == todayIso) {
+        state.selectedCheckInLog ?: state.todayLog
+    } else {
+        state.selectedCheckInLog
+    }
 
     val initialBed = existing?.tBedRawMin ?: prefill?.suggestedBedRawMin ?: (23 * 60 + 30)
     val initialWake = existing?.tWakeMin ?: prefill?.suggestedWakeMin ?: (7 * 60 + 30)
     val initialSol = existing?.solMin ?: 10
     val initialKss = existing?.kssMorning ?: 3
     val initialFree = existing?.isFreeDay ?: (prefill?.suggestedIsFreeDay ?: false)
+    val initialAllNighter = (existing?.continuousWakeHours ?: 0.0) > 20.2
 
-    var bedMin by rememberSaveable(state.todayIso, existing?.updatedAtMs) { mutableIntStateOf(initialBed) }
-    var wakeMin by rememberSaveable(state.todayIso, existing?.updatedAtMs) { mutableIntStateOf(initialWake) }
-    var solMin by rememberSaveable(state.todayIso, existing?.updatedAtMs) { mutableIntStateOf(initialSol) }
-    var customSolText by rememberSaveable(state.todayIso, existing?.updatedAtMs) { mutableStateOf("") }
-    var kssMorning by rememberSaveable(state.todayIso, existing?.updatedAtMs) { mutableIntStateOf(initialKss) }
-    var isFreeDay by rememberSaveable(state.todayIso, existing?.updatedAtMs) { mutableStateOf(initialFree) }
+    var bedMin by rememberSaveable(activeDateIso, existing?.updatedAtMs) { mutableIntStateOf(initialBed) }
+    var wakeMin by rememberSaveable(activeDateIso, existing?.updatedAtMs) { mutableIntStateOf(initialWake) }
+    var solMin by rememberSaveable(activeDateIso, existing?.updatedAtMs) { mutableIntStateOf(initialSol) }
+    var customSolText by rememberSaveable(activeDateIso, existing?.updatedAtMs) { mutableStateOf("") }
+    var kssMorning by rememberSaveable(activeDateIso, existing?.updatedAtMs) { mutableIntStateOf(initialKss) }
+    var isFreeDay by rememberSaveable(activeDateIso, existing?.updatedAtMs) { mutableStateOf(initialFree) }
+    var isAllNighter by rememberSaveable(activeDateIso, existing?.updatedAtMs) { mutableStateOf(initialAllNighter) }
+
+    // Optional TimePicker Dialog when user taps clock digits directly
+    var pickerTarget by remember { mutableStateOf<String?>(null) }
+
+    if (pickerTarget != null) {
+        val editingBed = pickerTarget == "bed"
+        val curMin = if (editingBed) bedMin else wakeMin
+        val tpState = rememberTimePickerState(
+            initialHour = (curMin / 60).coerceIn(0, 23),
+            initialMinute = (curMin % 60).coerceIn(0, 59),
+            is24Hour = true
+        )
+        AlertDialog(
+            onDismissRequest = { pickerTarget = null },
+            containerColor = BioPalette.Card,
+            title = {
+                Text(
+                    text = if (editingBed) "Chọn giờ đi ngủ" else "Chọn giờ thức dậy",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = BioPalette.InkPrimary
+                )
+            },
+            text = {
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    TimePicker(state = tpState)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val chosen = CircularTime.mod1440(tpState.hour * 60 + tpState.minute)
+                    if (editingBed) bedMin = chosen else wakeMin = chosen
+                    pickerTarget = null
+                }) {
+                    Text("Chọn", color = BioPalette.Teal, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pickerTarget = null }) {
+                    Text("Hủy", color = BioPalette.InkSecondary)
+                }
+            }
+        )
+    }
 
     val preview = remember(bedMin, solMin, wakeMin) {
         SleepPreprocessingEngine.preprocess(bedMin, solMin, wakeMin)
@@ -178,7 +257,22 @@ fun CheckInScreen(
             .testTag("checkin_screen"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Tactile Sleep Window Card
+        // 0. Compact Today / Yesterday Backfill Selector
+        if (todayIso.isNotBlank() && yesterdayIso != todayIso) {
+            BioSegmentedPill(
+                options = listOf(
+                    "Hôm nay (${formatDayMonth(todayIso)})" to "chip_date_today",
+                    "Hôm qua (${formatDayMonth(yesterdayIso)})" to "chip_date_yesterday"
+                ),
+                selectedIndex = if (isYesterday) 1 else 0,
+                onSelect = { idx ->
+                    onSelectCheckInDate(if (idx == 0) todayIso else yesterdayIso)
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        // 1. Tactile Sleep Window Card (tap clock to open TimePicker, or +/- steppers)
         BioCard(contentPadding = 14.dp) {
             SleepTimePanel(
                 label = "Đi ngủ",
@@ -188,6 +282,7 @@ fun CheckInScreen(
                 bgColor = BioPalette.IndigoSoft,
                 borderColor = BioPalette.IndigoBorder,
                 tagPrefix = "bed",
+                onOpenPicker = { pickerTarget = "bed" },
                 onChange = { bedMin = CircularTime.mod1440(it) }
             )
 
@@ -201,6 +296,7 @@ fun CheckInScreen(
                 bgColor = BioPalette.AmberSoft,
                 borderColor = BioPalette.AmberBorder,
                 tagPrefix = "wake",
+                onOpenPicker = { pickerTarget = "wake" },
                 onChange = { wakeMin = CircularTime.mod1440(it) }
             )
 
@@ -334,7 +430,7 @@ fun CheckInScreen(
                 (1..9).forEach { level ->
                     val selected = kssMorning == level
                     val (bg, fg) = when {
-                        selected -> BioPalette.Teal to Color.White
+                        selected -> BioPalette.Teal to BioPalette.OnAccent
                         level <= 3 -> BioPalette.TealTint to BioPalette.Teal
                         level <= 6 -> BioPalette.AmberSoft to BioPalette.Amber
                         else -> BioPalette.CoralSoft to BioPalette.Coral
@@ -360,7 +456,7 @@ fun CheckInScreen(
             }
         }
 
-        // 4. Clean 1-line Free Day Toggle
+        // 4. Clean Toggles (Free Day + Continuous Wake > 20h)
         BioCard(contentPadding = 14.dp) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -384,11 +480,37 @@ fun CheckInScreen(
                 Switch(
                     checked = isFreeDay,
                     onCheckedChange = { isFreeDay = it },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = BioPalette.Teal
-                    ),
+                    colors = bioSwitchColors(BioPalette.Teal),
                     modifier = Modifier.testTag("switch_free_day")
+                )
+            }
+
+            HorizontalDivider(color = BioPalette.SoftTrack, modifier = Modifier.padding(vertical = 8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Outlined.WarningAmber,
+                        contentDescription = null,
+                        tint = BioPalette.Coral,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = "Thức > 20h liên tục",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = BioPalette.InkPrimary
+                    )
+                }
+                Switch(
+                    checked = isAllNighter,
+                    onCheckedChange = { isAllNighter = it },
+                    colors = bioSwitchColors(BioPalette.Coral),
+                    modifier = Modifier.testTag("switch_all_nighter")
                 )
             }
         }
@@ -396,16 +518,31 @@ fun CheckInScreen(
         // 5. Primary CTA
         Button(
             onClick = {
-                onSubmitCheckIn(bedMin, wakeMin, solMin, kssMorning, isFreeDay, null)
+                onSubmitCheckIn(
+                    bedMin,
+                    wakeMin,
+                    solMin,
+                    kssMorning,
+                    isFreeDay,
+                    if (isAllNighter) 21.0 else null,
+                    activeDateIso
+                )
             },
             shape = RoundedCornerShape(50),
-            colors = ButtonDefaults.buttonColors(containerColor = BioPalette.Teal),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = BioPalette.Teal,
+                contentColor = BioPalette.OnAccent
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)
                 .testTag("btn_save_checkin")
         ) {
-            Text("Lưu Check-in", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(
+                text = if (isYesterday) "Lưu bổ sung hôm qua" else "Lưu Check-in",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
         }
 
         Spacer(Modifier.height(72.dp))
@@ -421,6 +558,7 @@ private fun SleepTimePanel(
     bgColor: Color,
     borderColor: Color,
     tagPrefix: String,
+    onOpenPicker: () -> Unit,
     onChange: (Int) -> Unit
 ) {
     Surface(
@@ -448,7 +586,11 @@ private fun SleepTimePanel(
                     text = CircularTime.formatMinutesAsHm(minutes),
                     style = MaterialTheme.typography.headlineLarge,
                     color = accentColor,
-                    modifier = Modifier.testTag("time_${tagPrefix}_value")
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = onOpenPicker)
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .testTag("time_${tagPrefix}_value")
                 )
             }
             Spacer(Modifier.height(10.dp))
@@ -469,7 +611,7 @@ private fun SleepTimePanel(
                             .clickable { onChange(minutes + delta) }
                             .testTag("btn_${tagPrefix}_$suffix"),
                         shape = RoundedCornerShape(50),
-                        color = Color.White,
+                        color = BioPalette.BadgeSurface,
                         border = BorderStroke(1.dp, BioPalette.Hairline)
                     ) {
                         Box(

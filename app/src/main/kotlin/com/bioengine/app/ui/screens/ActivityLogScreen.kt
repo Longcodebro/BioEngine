@@ -56,6 +56,7 @@ import com.bioengine.app.ui.BioEngineUiState
 import com.bioengine.app.ui.components.BioCard
 import com.bioengine.app.ui.components.BioIconBadge
 import com.bioengine.app.ui.components.BioStatusPill
+import com.bioengine.app.ui.components.bioSwitchColors
 import com.bioengine.app.ui.theme.BioPalette
 import com.bioengine.core.math.CircularTime
 import com.bioengine.core.math.ScheduleAndExerciseEngine
@@ -70,7 +71,7 @@ fun ActivityLogScreen(
     onDeleteExercise: (Long) -> Unit,
     onLogCaffeine: (Double, Int) -> Unit,
     onDeleteCaffeine: (Long) -> Unit,
-    onReadLightSensor: () -> AmbientLightReading?,
+    onReadLightSensorAsync: ((AmbientLightReading?) -> Unit) -> Unit,
     onRecordEveningHygiene: (Double, Double, Boolean, Boolean, Int?, Int) -> Unit
 ) {
     // Exercise state
@@ -152,7 +153,7 @@ fun ActivityLogScreen(
                         range.forEach { level ->
                             val selected = exRpe == level
                             val (bg, fg) = when {
-                                selected -> BioPalette.Teal to Color.White
+                                selected -> BioPalette.Teal to BioPalette.OnAccent
                                 level >= 9 -> BioPalette.CoralSoft to BioPalette.Coral
                                 else -> BioPalette.SoftTrack to BioPalette.InkPrimary
                             }
@@ -182,7 +183,10 @@ fun ActivityLogScreen(
             Button(
                 onClick = { onLogExercise(exDurMin, exEndMin, exRpe) },
                 shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = BioPalette.Teal),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = BioPalette.Teal,
+                    contentColor = BioPalette.OnAccent
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(46.dp)
@@ -272,7 +276,10 @@ fun ActivityLogScreen(
                 Button(
                     onClick = { onLogCaffeine(cafMg.toDouble(), cafTimeMin) },
                     shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = BioPalette.Amber),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = BioPalette.Amber,
+                        contentColor = BioPalette.OnAccent
+                    ),
                     modifier = Modifier
                         .weight(1f)
                         .height(46.dp)
@@ -305,28 +312,38 @@ fun ActivityLogScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     BioIconBadge(Icons.Outlined.Bedtime, BioPalette.Indigo, BioPalette.IndigoSoft, 36.dp)
                     Spacer(Modifier.width(10.dp))
-                    Text("Ánh sáng & Buổi tối", style = MaterialTheme.typography.titleMedium, color = BioPalette.InkPrimary)
+                    Column {
+                        Text("Ánh sáng & Buổi tối", style = MaterialTheme.typography.titleMedium, color = BioPalette.InkPrimary)
+                        Text(
+                            text = "Hiện tại: $ambientLux lx",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BioPalette.Indigo,
+                            modifier = Modifier.testTag("text_current_lux")
+                        )
+                    }
                 }
                 Surface(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .clickable {
-                            val reading = onReadLightSensor()
-                            if (reading != null) {
-                                ambientLux = reading.ambientLux.roundToInt()
-                                scrBrightness = reading.screenBrightness.toFloat()
-                                nightFilter = reading.nightFilterEnabled
+                        .clickable(enabled = !state.isSamplingLight) {
+                            onReadLightSensorAsync { reading ->
+                                if (reading != null) {
+                                    ambientLux = reading.ambientLux.roundToInt()
+                                    scrBrightness = reading.screenBrightness.toFloat()
+                                    nightFilter = reading.nightFilterEnabled
+                                }
                             }
-                        },
+                        }
+                        .testTag("btn_read_light_sensor"),
                     shape = RoundedCornerShape(50),
                     color = BioPalette.SoftTrack,
                     border = BorderStroke(1.dp, BioPalette.Hairline)
                 ) {
                     Text(
-                        text = "Đo cảm biến",
+                        text = if (state.isSamplingLight) "Đang đo..." else "Đo cảm biến",
                         style = MaterialTheme.typography.labelSmall,
                         color = BioPalette.InkPrimary,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
@@ -402,7 +419,7 @@ fun ActivityLogScreen(
                 Switch(
                     checked = nightFilter,
                     onCheckedChange = { nightFilter = it },
-                    colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = BioPalette.Teal)
+                    colors = bioSwitchColors(BioPalette.Teal)
                 )
             }
 
@@ -417,7 +434,7 @@ fun ActivityLogScreen(
                 Switch(
                     checked = hasLateLeisure,
                     onCheckedChange = { hasLateLeisure = it },
-                    colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = BioPalette.Coral)
+                    colors = bioSwitchColors(BioPalette.Coral)
                 )
             }
 
@@ -456,7 +473,10 @@ fun ActivityLogScreen(
                     )
                 },
                 shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = BioPalette.Teal),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = BioPalette.Teal,
+                    contentColor = BioPalette.OnAccent
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(46.dp)
@@ -507,7 +527,7 @@ private fun SmallCircleStep(symbol: String, onClick: () -> Unit) {
             .clip(CircleShape)
             .clickable(onClick = onClick),
         shape = CircleShape,
-        color = Color.White,
+        color = BioPalette.BadgeSurface,
         border = BorderStroke(1.dp, BioPalette.Hairline)
     ) {
         Box(contentAlignment = Alignment.Center) {

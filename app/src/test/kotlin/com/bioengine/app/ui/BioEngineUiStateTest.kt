@@ -1,5 +1,6 @@
 package com.bioengine.app.ui
 
+import android.app.usage.UsageEvents
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -12,17 +13,23 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.bioengine.app.BioEngineRootApp
 import com.bioengine.app.Routes
+import com.bioengine.app.adapters.AndroidUsageStatsProvider
+import com.bioengine.app.adapters.SimpleUsageEvent
 import com.bioengine.app.db.AndroidSqlDatabase
 import com.bioengine.app.di.AppContainer
 import com.bioengine.app.ui.theme.BioEngineTheme
 import com.bioengine.core.db.SchemaV1
+import com.bioengine.core.model.SafetyFlag
 import com.bioengine.core.model.SleepCheckInInput
+import com.bioengine.core.model.ThemeMode
 import com.bioengine.core.ports.FixedClock
 import com.bioengine.core.ports.NoOpAmbientLightProvider
 import com.bioengine.core.ports.NoOpNotificationScheduler
 import com.bioengine.core.ports.NoOpScreenUsageProvider
+import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -30,6 +37,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
@@ -46,7 +55,7 @@ class BioEngineUiStateTest {
         openedDbs.clear()
     }
 
-    private fun createTestViewModel(dateIso: String = "2026-12-11"): Pair<BioEngineViewModel, AppContainer> {
+    private fun createTestViewModel(dateIso: String = "2026-12-11"): Triple<BioEngineViewModel, AppContainer, FixedClock> {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val db = AndroidSqlDatabase(ctx, databaseName = null)
         openedDbs.add(db)
@@ -59,12 +68,12 @@ class BioEngineUiStateTest {
             ambientLightProvider = NoOpAmbientLightProvider,
             notificationScheduler = NoOpNotificationScheduler
         )
-        return BioEngineViewModel(container.coordinator) to container
+        return Triple(BioEngineViewModel(container.coordinator, ioDispatcher = Dispatchers.Unconfined), container, clock)
     }
 
     @Test
     fun tcUi01_morningCheckInQuickFormCalculatesTstAndUpdatesDashboard() {
-        val (vm, _) = createTestViewModel("2026-12-11")
+        val (vm, _, _) = createTestViewModel("2026-12-11")
         composeRule.setContent {
             BioEngineTheme {
                 BioEngineRootApp(viewModel = vm)
@@ -92,7 +101,7 @@ class BioEngineUiStateTest {
 
     @Test
     fun tcUi02_exerciseAndCaffeineQuickLogsUpdateStateCleanly() {
-        val (vm, _) = createTestViewModel("2026-12-11")
+        val (vm, _, _) = createTestViewModel("2026-12-11")
         composeRule.setContent {
             BioEngineTheme {
                 BioEngineRootApp(viewModel = vm)
@@ -120,7 +129,7 @@ class BioEngineUiStateTest {
 
     @Test
     fun tcUi03_deepWorkTimerRecordsDistractionsAndComputesAfi() {
-        val (vm, _) = createTestViewModel("2026-12-11")
+        val (vm, _, _) = createTestViewModel("2026-12-11")
         composeRule.setContent {
             BioEngineTheme {
                 BioEngineRootApp(viewModel = vm)
@@ -146,7 +155,7 @@ class BioEngineUiStateTest {
     @Test
     fun tcUi04_dataDetoxHidesNumericDrsAndClinicalHintOpensNonDiagnosticScreening() {
         val today = LocalDate.parse("2026-12-21")
-        val (vm, container) = createTestViewModel(today.toString())
+        val (vm, container, _) = createTestViewModel(today.toString())
 
         for (offset in 20 downTo 0) {
             val d = today.minusDays(offset.toLong()).toString()
@@ -184,7 +193,7 @@ class BioEngineUiStateTest {
 
     @Test
     fun tcUi05_settingsDisplaysFallbackWithoutPermissionsAndRoundTripsJsonBackup() {
-        val (vm, container) = createTestViewModel("2026-12-11")
+        val (vm, container, _) = createTestViewModel("2026-12-11")
         container.coordinator.submitSleepCheckIn(
             SleepCheckInInput("2026-12-11", 23 * 60 + 30, 7 * 60 + 30, solMin = 15, kssMorning = 3, isFreeDay = false)
         )
@@ -208,5 +217,126 @@ class BioEngineUiStateTest {
         composeRule.onNodeWithTag("btn_import_json").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(1, container.repository.countLoggedDays())
+    }
+
+    @Test
+    fun tcUi06_deepWorkTimerPersistsAcrossProcessRestartAndComputesWallClock() {
+        val (vm1, container, clock) = createTestViewModel("2026-12-11")
+        vm1.startDeepWorkTimer(com.bioengine.core.model.DeepWorkType.CREATIVE, 45)
+        vm1.recordTimerDistraction(isUnlock = true, interruptionDurationMin = 2.0)
+
+        // Simulate 12 minutes passing with screen locked + fresh process / ViewModel recreation
+        clock.setDateTime("2026-12-11", 7, 42)
+        val vm2 = BioEngineViewModel(container.coordinator, ioDispatcher = Dispatchers.Unconfined)
+
+        assertTrue(vm2.uiState.value.activeDeepWork.isRunning)
+        assertEquals(12 * 60L, vm2.uiState.value.activeDeepWork.elapsedSeconds)
+        assertEquals(1, vm2.uiState.value.activeDeepWork.unlockCnt)
+
+        vm2.finishActiveDeepWorkTimer()
+        assertFalse(vm2.uiState.value.activeDeepWork.isRunning)
+        assertEquals(1, vm2.uiState.value.todayDeepWorkSessions.size)
+        assertEquals(12.0, vm2.uiState.value.todayDeepWorkSessions.first().durationMin, 0.05)
+    }
+
+    @Test
+    fun tcUi07_backfillYesterdayAndAllNighterBifurcationToggleWork() {
+        val (vm, container, _) = createTestViewModel("2026-12-11")
+        composeRule.setContent {
+            BioEngineTheme {
+                BioEngineRootApp(viewModel = vm)
+            }
+        }
+
+        composeRule.onNodeWithTag("nav_${Routes.LOGGING}").performClick()
+        composeRule.onNodeWithTag("chip_date_yesterday").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("switch_all_nighter").performScrollTo().performClick()
+        composeRule.onNodeWithTag("btn_save_checkin").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val yestLog = container.repository.getDailyLog("2026-12-10")
+        val yestOut = container.repository.getDailyOutput("2026-12-10")
+        assertTrue(yestLog != null)
+        assertEquals(21.0, yestLog!!.continuousWakeHours ?: 0.0, 1e-6)
+        assertTrue(SafetyFlag.BIFURCATION in (yestOut?.safetyFlags ?: emptySet()))
+    }
+
+    @Test
+    fun tcUi08_themeModeSwitchingAndResetAllDataRestoreCleanDay0() {
+        val (vm, container, _) = createTestViewModel("2026-12-11")
+        container.coordinator.submitSleepCheckIn(
+            SleepCheckInInput("2026-12-11", 23 * 60 + 30, 7 * 60 + 30, solMin = 15, kssMorning = 3, isFreeDay = false)
+        )
+        vm.refreshAll()
+
+        composeRule.setContent {
+            BioEngineTheme {
+                BioEngineRootApp(viewModel = vm)
+            }
+        }
+
+        composeRule.onNodeWithTag("nav_${Routes.SETTINGS}").performClick()
+        composeRule.onNodeWithTag("theme_dark").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(ThemeMode.DARK, container.repository.getSettings().themeMode)
+
+        composeRule.onNodeWithTag("btn_reset_all_data").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_confirm_reset_data").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(0, container.repository.countLoggedDays())
+        assertEquals(null, vm.uiState.value.todayOutput)
+        // P2-3: Resetting data must preserve user's selected Dark Mode preference
+        assertEquals(ThemeMode.DARK, container.repository.getSettings().themeMode)
+    }
+
+    @Test
+    fun tcAdapter01_usageStatsEveningReducerTracksOnlyOngoingSessionAndDistinctReopens() {
+        val zone = ZoneId.of("Asia/Ho_Chi_Minh")
+        val base = ZonedDateTime.of(2026, 12, 11, 23, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val nowMs = base + 90 * 60_000L // 00:30 next day
+        val targetBedMin = 23 * 60 + 30 // 23:30
+        val leisure = setOf("com.zhiliaoapp.musically", "com.instagram.android")
+
+        val events = listOf(
+            // Old 70-min screen-on stretch from 21:30 to 22:40 that ENDED before screen turned off
+            SimpleUsageEvent(UsageEvents.Event.SCREEN_INTERACTIVE, base - 90 * 60_000L, null),
+            SimpleUsageEvent(UsageEvents.Event.SCREEN_NON_INTERACTIVE, base - 20 * 60_000L, null),
+            // New screen-on session starting at 00:05 (25 min ago), opening TikTok at 00:10 (20 min ago)
+            SimpleUsageEvent(UsageEvents.Event.SCREEN_INTERACTIVE, nowMs - 25 * 60_000L, null),
+            SimpleUsageEvent(UsageEvents.Event.KEYGUARD_HIDDEN, nowMs - 25 * 60_000L, null),
+            SimpleUsageEvent(UsageEvents.Event.ACTIVITY_RESUMED, nowMs - 20 * 60_000L, "com.zhiliaoapp.musically"),
+            // Internal sub-activity transitions inside TikTok should NOT inflate reopenCount
+            SimpleUsageEvent(UsageEvents.Event.ACTIVITY_RESUMED, nowMs - 15 * 60_000L, "com.zhiliaoapp.musically"),
+            SimpleUsageEvent(UsageEvents.Event.ACTIVITY_RESUMED, nowMs - 5 * 60_000L, "com.zhiliaoapp.musically")
+        )
+
+        val activeMetrics = AndroidUsageStatsProvider.computeEveningPhoneMetrics(
+            events = events,
+            nowMs = nowMs,
+            targetBedMin = targetBedMin,
+            leisurePackages = leisure,
+            isScreenCurrentlyInteractive = true,
+            zoneId = zone
+        )
+        assertEquals(25, activeMetrics.continuousScreenOnMin)
+        assertEquals(20, activeMetrics.continuousLeisureMin)
+        assertEquals(1, activeMetrics.reopenCount)
+        assertEquals(25, activeMetrics.lastLeisureMin) // 00:25
+
+        // When screen is currently OFF, ongoing stretches must be 0 (no false JITAI)
+        val screenOffMetrics = AndroidUsageStatsProvider.computeEveningPhoneMetrics(
+            events = events,
+            nowMs = nowMs,
+            targetBedMin = targetBedMin,
+            leisurePackages = leisure,
+            isScreenCurrentlyInteractive = false,
+            zoneId = zone
+        )
+        assertEquals(0, screenOffMetrics.continuousScreenOnMin)
+        assertEquals(0, screenOffMetrics.continuousLeisureMin)
     }
 }

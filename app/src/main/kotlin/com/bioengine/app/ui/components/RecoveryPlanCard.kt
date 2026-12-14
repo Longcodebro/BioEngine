@@ -17,6 +17,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -32,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.bioengine.app.ui.theme.BioPalette
 import com.bioengine.core.math.CircularTime
@@ -51,7 +54,10 @@ fun RecoveryPlanCard(
 
     BioCard(modifier = modifier) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { expanded = !expanded },
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -60,14 +66,29 @@ fun RecoveryPlanCard(
                 style = MaterialTheme.typography.titleMedium,
                 color = BioPalette.InkPrimary
             )
-            BioStatusPill(
-                text = if (expanded) "Thu gọn" else "7 ngày",
-                backgroundColor = BioPalette.IndigoSoft,
-                contentColor = BioPalette.Indigo,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .clickable { expanded = !expanded }
-            )
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = BioPalette.IndigoSoft
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = if (expanded) "Thu gọn" else "7 ngày",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = BioPalette.Indigo
+                    )
+                    Icon(
+                        imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                        contentDescription = null,
+                        tint = BioPalette.Indigo,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
         }
 
         Spacer(Modifier.height(12.dp))
@@ -163,27 +184,47 @@ fun RecoveryPlanCard(
             recoveryPlan.forEach { night ->
                 val aMin = (night.advanceBedHours * 60.0).roundToInt()
                 val wMin = (night.delayWakeHours * 60.0).roundToInt()
+                val bedLabel = if (aMin > 0) {
+                    "${CircularTime.formatHoursAsHm(night.targetBedHour)} (-${aMin}p)"
+                } else {
+                    CircularTime.formatHoursAsHm(night.targetBedHour)
+                }
+                val wakeLabel = if (wMin > 0) {
+                    "${CircularTime.formatHoursAsHm(night.targetWakeHour)} (+${wMin}p)"
+                } else {
+                    CircularTime.formatHoursAsHm(night.targetWakeHour)
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 5.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Đêm ${night.nightIndex}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "${CircularTime.formatHoursAsHm(night.targetBedHour)} (-${aMin}p)",
+                        text = "Đêm ${night.nightIndex}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = BioPalette.Indigo
+                        fontWeight = FontWeight.SemiBold,
+                        color = BioPalette.InkPrimary,
+                        modifier = Modifier.weight(0.20f)
                     )
                     Text(
-                        "${CircularTime.formatHoursAsHm(night.targetWakeHour)} (+${wMin}p)",
+                        text = bedLabel,
                         style = MaterialTheme.typography.bodySmall,
-                        color = BioPalette.Amber
+                        color = BioPalette.Indigo,
+                        modifier = Modifier.weight(0.34f)
                     )
                     Text(
-                        "%.1fh".format(night.projectedDebtHours),
+                        text = wakeLabel,
                         style = MaterialTheme.typography.bodySmall,
-                        color = BioPalette.InkSecondary
+                        color = BioPalette.Amber,
+                        modifier = Modifier.weight(0.32f)
+                    )
+                    Text(
+                        text = "%.1fh".format(night.projectedDebtHours),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = BioPalette.InkSecondary,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.weight(0.14f)
                     )
                 }
             }

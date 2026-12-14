@@ -1,16 +1,22 @@
 package com.bioengine.app.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -53,8 +59,38 @@ fun AlertnessChart(
             )
         }
 
+        if (hasCaffeineEffect) {
+            Spacer(Modifier.height(6.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(BioPalette.Teal)
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text("Tự nhiên", style = MaterialTheme.typography.labelSmall, color = BioPalette.InkSecondary)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(BioPalette.AmberAccent)
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text("Có caffeine", style = MaterialTheme.typography.labelSmall, color = BioPalette.InkSecondary)
+                }
+            }
+        }
+
         Spacer(Modifier.height(14.dp))
 
+        val colors = BioPalette.current
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
@@ -69,7 +105,7 @@ fun AlertnessChart(
             listOf(0.25f, 0.5f, 0.75f).forEach { frac ->
                 val y = padTop + plotH * (1f - frac)
                 drawLine(
-                    color = BioPalette.Hairline,
+                    color = colors.hairline,
                     start = Offset(0f, y),
                     end = Offset(w, y),
                     strokeWidth = 1.5f
@@ -101,14 +137,14 @@ fun AlertnessChart(
             drawPath(
                 path = fillPath,
                 brush = Brush.verticalGradient(
-                    colors = listOf(BioPalette.Teal.copy(alpha = 0.20f), Color.Transparent),
+                    colors = listOf(colors.teal.copy(alpha = 0.22f), Color.Transparent),
                     startY = padTop,
                     endY = padTop + plotH
                 )
             )
             drawPath(
                 path = rawPath,
-                color = BioPalette.Teal,
+                color = colors.teal,
                 style = Stroke(width = 5f, cap = StrokeCap.Round)
             )
 
@@ -116,7 +152,7 @@ fun AlertnessChart(
                 val effPath = buildSmoothPath(effPts)
                 drawPath(
                     path = effPath,
-                    color = BioPalette.AmberAccent,
+                    color = colors.amberAccent,
                     style = Stroke(
                         width = 4f,
                         cap = StrokeCap.Round,
@@ -127,9 +163,9 @@ fun AlertnessChart(
 
             // Peak ring indicator
             val pk = effPts[peakIndex]
-            drawCircle(color = BioPalette.Card, radius = 9f, center = pk)
+            drawCircle(color = colors.card, radius = 9f, center = pk)
             drawCircle(
-                color = if (hasCaffeineEffect) BioPalette.AmberAccent else BioPalette.Teal,
+                color = if (hasCaffeineEffect) colors.amberAccent else colors.teal,
                 radius = 9f,
                 center = pk,
                 style = Stroke(width = 4.5f)
@@ -141,7 +177,10 @@ fun AlertnessChart(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            val ticks = listOf(0, 24, 48, 72).filter { it < curve.size }
+            // 5 evenly spaced ticks (+0h, +6h, +12h, +18h, +24h) matching x = idx / (n - 1)
+            val ticks = listOf(0, 24, 48, 72, curve.lastIndex)
+                .distinct()
+                .filter { it in curve.indices }
             ticks.forEach { idx ->
                 Text(
                     text = CircularTime.formatMinutesAsHm(curve[idx].minuteOfDay),
